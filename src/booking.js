@@ -372,6 +372,7 @@ timeGroup.addEventListener("change", () => {
 });
 
 renderDates();
+submit.disabled = false;
 
 // ---------- Submit ----------
 async function sendEmail(body) {

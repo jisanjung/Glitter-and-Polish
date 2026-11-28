@@ -63,9 +63,9 @@ access (public: create-only on bookings; reads only for authenticated admins).
 
 ## Hosting & deploy
 
-- Production: https://glitterpolishnails.com. Host appears to be Apache (`.htaccess`).
-  Deploy process isn't documented yet — **ask the owner** and record it here
-  (likely `npm run build` and upload `dist/`).
+- Production: https://glitterpolishnails.com redirects to the `www` domain on Vercel.
+  The `glitter-and-polish` project has a production deployment from `master` and
+  protected branch previews. The `.htaccess` file predates this setup.
 - Domain DNS registrar: unknown — needed for task 04 (email) and record here.
 
 ## Target architecture for tasks 03, 05, 07 (proposed — confirm in DECISIONS.md)
@@ -96,3 +96,40 @@ Firestore
   SMTP/transactional provider) to the customer and to book@glitterandpolishnails.com.
 - Server-side code needs Firebase Blaze plan (functions) — cost is likely $0 at this
   volume but needs the owner's OK. Alternatives are listed in `tasks/03-*.md`.
+
+## Optional Salon Studio booking integration
+
+The booking preview can use Salon Studio as the source of the public catalog, technician
+availability and appointment requests. The website needs a server runtime for this mode.
+The Vercel functions in `api/salon-booking/` and the local Vite development and preview
+servers use the same proxy. A conventional static file host would need an equivalent
+same-origin server endpoint.
+
+- Set `VITE_SALON_STUDIO_BOOKING=1` before building and in the function runtime to enable
+  the integration. Set it only for the integration branch in the Vercel Preview
+  environment for hosted testing. Leave it off in Production to keep the existing
+  Formspree and Firestore booking flow during the preview review.
+- At runtime, set `SALON_STUDIO_BOOKING_URL` to the HTTPS origin of a matching isolated
+  Salon Studio environment. Store its matching `SALON_STUDIO_BOOKING_TOKEN` as a server
+  secret. The browser calls the site's own `/api/salon-booking/` routes.
+- Use the Salon Studio pending request list to follow up. The integrated path writes
+  requests once to Salon Studio and returns a reference. Agree on who monitors that
+  queue and how staff receive and confirm requests before switching from the Formspree inbox.
+- Configure the salon hours, active staff, shifts, service eligibility and durations in that
+  Salon Studio instance. Review an explicit mapping of this branch's 41 booking choices
+  across Manicure, Pedicure, Waxing and Kids (including add-ons) to stable Salon Studio
+  service IDs. Preserve categories and the approved rules about which base services
+  can be booked with each add-on before enabling this for customers. The preview's
+  flat list is for testing with fictional services.
+- Test the whole preview against a fictional database. Keep the staff app private. Before
+  live intake, configure a route-specific rate limit at the public site's edge for request
+  creation and availability lookups and monitor failed requests. Keep both deployments'
+  secrets preview-scoped while testing. Connect Production only after the staff workflow,
+  catalog, and booking rules are verified on its own environment.
+
+A customer may select a technician who performs every selected service or let Salon Studio
+assign any eligible staff member with a free slot. Times use the salon time zone. Shift edits,
+closures and existing appointments are reflected at the next availability refresh. A
+competing request can win after a time is shown, so the server rechecks it on submission.
+The browser keeps the same request reference key for an unchanged retry after a network
+failure. Staff handle group bookings by phone.
