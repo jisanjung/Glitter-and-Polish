@@ -112,6 +112,11 @@ same-origin server endpoint.
 - At runtime, set `SALON_STUDIO_BOOKING_URL` to the HTTPS origin of a matching isolated
   Salon Studio environment. Store its matching `SALON_STUDIO_BOOKING_TOKEN` as a server
   secret. The browser calls the site's own `/api/salon-booking/` routes.
+- The Firebase-backed rollout uses those same routes. The Salon Studio API keeps Neon
+  as the source of availability and pending appointments and writes new booking
+  submissions to the salon's Firebase project. The GPM deployment needs the API origin
+  and a matching token. Firebase credentials and access to the legacy Firestore project
+  are unnecessary for this booking path.
 - Use the Salon Studio pending request list to follow up. The integrated path writes
   requests once to Salon Studio and returns a reference. Agree on who monitors that
   queue and how staff receive and confirm requests before switching from the Formspree inbox.
@@ -137,3 +142,30 @@ date request still provides available times and works if the date strip check fa
 competing request can win after a time is shown, so the server rechecks it on submission.
 The browser keeps the same request reference key for an unchanged retry after a network
 failure. Staff handle group bookings by phone.
+
+### Vercel cutover to the Firebase-backed booking API
+
+1. In the `glitter-and-polish` Vercel project's **Preview** environment, scope the three
+   settings below to the review branch and use the isolated Studio API origin and token.
+   Deploy that preview. Use fictional bookings to check the catalog and dates, submit a
+   free slot, verify one pending appointment in Neon and the corresponding record in
+   Firebase, and confirm an unchanged retry returns the same reference without a second
+   record. Check that a competing request for the same slot is rejected.
+2. Keep Production on the existing form until the Studio Firebase writer is live, the
+   preview checks pass, and the salon approves its catalog, schedules and staff monitoring
+   of the pending queue.
+3. In **Settings → Environment Variables → Production** on the same Vercel project,
+   have a production maintainer set all three values:
+
+   | Variable | Value |
+   | --- | --- |
+   | `VITE_SALON_STUDIO_BOOKING` | `1` enables the integrated form at build time and its API routes at runtime. |
+   | `SALON_STUDIO_BOOKING_URL` | The verified HTTPS origin of the Firebase-backed Studio API. The gateway supplies the `/api/booking/` paths. |
+   | `SALON_STUDIO_BOOKING_TOKEN` | The same booking token configured on the Studio API. Store it as a sensitive, server-only value and share it through an approved secret-sharing channel. |
+
+4. Deploy the approved `master` revision to Production after saving the variables.
+   One deployment applies all three changes. Check that `/api/salon-booking/catalog`
+   and availability respond and that `book.html` shows the approved service menu.
+5. To restore the current Formspree flow, remove `VITE_SALON_STUDIO_BOOKING` from
+   Production or set it to `0`, then redeploy `master`. Before closing the cutover,
+   reconcile any pending requests already accepted by Studio.

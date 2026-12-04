@@ -19,6 +19,12 @@ Each spec file is also the body of its GitHub issue (`scripts/setup-github-board
 Task numbers (01–07) are the owner's original numbering and stay fixed; **Order** is the
 recommended sequence. Why this order: see `DECISIONS.md` (2026-11-11).
 
+## Booking release follow-up
+
+- [#11 — Connect the booking gateway to Salon Studio's Firebase-backed API](https://github.com/jisanjung/Glitter-and-Polish/issues/11).
+  Production cutover is pending the Studio Firebase writer and an isolated Vercel Preview
+  test. See the [Vercel cutover steps](ARCHITECTURE.md#vercel-cutover-to-the-firebase-backed-booking-api).
+
 ## Suggested follow-ups (not yet requested — ask before adding to the board)
 
 - Fix Firebase env prefix so bookings are actually logged (KNOWN_ISSUES #1) — likely folded into 03.
