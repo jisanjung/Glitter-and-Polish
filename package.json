@@ -10,6 +10,6 @@
     "check": "node scripts/check-site.mjs && node --test scripts/test-booking-gateway.mjs"
   },
   "devDependencies": {
-    "vite": "^7.2.4"
+    "vite": "^7.3.2"
   }
 }
