@@ -18,7 +18,7 @@ const dateGroup = document.querySelector("#date-group");
 const timeGroup = document.querySelector("#time-group");
 const summary = document.querySelector("#picker-summary");
 const field = (id) => document.getElementById(id);
-const selected = (name) => form.querySelector(`input[name="${name}"]:checked`)?.value;
+const selected = (name) => form.querySelector(`input[name="${name}"]:checked:enabled`)?.value;
 const phone = field("phone");
 
 const maxServices = 12;
@@ -160,12 +160,19 @@ function renderSelections() {
 }
 
 function renderTechnicians(services = chosenServices()) {
-    const previous = technician.value;
+    const previous = technician.selectedOptions[0];
     const eligible = catalog.technicians.filter((tech) => services.every(({ id }) => tech.serviceIds.includes(id)));
     technician.replaceChildren(new Option("Any available tech", ""), ...eligible.map(({ id, name }) => new Option(name, id)));
-    technician.value = eligible.some(({ id }) => String(id) === previous) ? previous : "";
-    techHint.hidden = eligible.length > 0;
-    techHint.textContent = `No technician is available for this combination of services. Try a different selection. ${phoneHelp}`;
+    const incompatible = previous?.value && !eligible.some(({ id }) => String(id) === previous.value);
+    if (incompatible) {
+        previous.disabled = true;
+        technician.append(previous);
+    }
+    technician.value = previous?.value ?? "";
+    techHint.hidden = !incompatible && eligible.length > 0;
+    techHint.textContent = incompatible
+        ? `${previous.text} is unavailable for this selection. Choose another technician or change your services.`
+        : `No technician is available for this combination of services. Try a different selection. ${phoneHelp}`;
 }
 
 function renderHours() {
@@ -208,7 +215,7 @@ function fullDate(value) {
 }
 
 function renderDates({ clear = false, firstDay } = {}) {
-    const previous = clear ? undefined : selected("date");
+    const previous = clear ? undefined : dateGroup.querySelector("input:checked")?.value;
     const date = firstDay ? new Date(`${firstDay}T00:00:00Z`) : salonToday();
     const labels = [];
     for (let offset = 0; offset < catalog.bookingWindowDays; offset++) {
@@ -220,27 +227,35 @@ function renderDates({ clear = false, firstDay } = {}) {
         const label = option("date-chip", "radio", "date", value, text, fullDate(value));
         label.firstElementChild.dataset.dateLabel = label.firstElementChild.getAttribute("aria-label");
         label.firstElementChild.checked = value === previous;
+        label.firstElementChild.disabled = true;
         labels.push(label);
         date.setUTCDate(date.getUTCDate() + 1);
     }
     dateGroup.replaceChildren(...labels);
 }
 
-function showDateHint(message) {
-    if (dateHint.textContent !== message) dateHint.textContent = message;
+function showDateHint(message, retry = false) {
+    if (dateHint.firstChild?.textContent === message && Boolean(dateHint.querySelector("button")) === retry) return;
+    dateHint.textContent = message;
+    if (retry) {
+        const button = textElement("button", "Refresh dates", "btn btn-outline");
+        button.type = "button";
+        button.addEventListener("click", () => loadDates());
+        dateHint.append(" ", button);
+    }
 }
 
-function markDates(dates = new Map()) {
+function markDates(dates) {
     const focusedDate = dateGroup.contains(document.activeElement) ? document.activeElement : null;
     let clearedDate = false;
     for (const input of dateGroup.querySelectorAll('input[name="date"]')) {
-        const unavailable = dates.get(input.value) === false;
-        if (unavailable && input.checked) {
+        const unavailable = dates?.get(input.value) !== true;
+        if (dates && unavailable && input.checked) {
             input.checked = false;
             clearedDate = true;
         }
         input.disabled = unavailable;
-        const label = `${input.dataset.dateLabel}${unavailable ? ", unavailable" : ""}`;
+        const label = `${input.dataset.dateLabel}${dates && unavailable ? ", unavailable" : ""}`;
         if (input.getAttribute("aria-label") !== label) input.setAttribute("aria-label", label);
     }
     if (focusedDate?.disabled) {
@@ -254,7 +269,6 @@ function markDates(dates = new Map()) {
 
 function dateUnavailable() {
     const wasChoosingTime = timeGroup.contains(document.activeElement);
-    void loadSlots();
     if (wasChoosingTime) {
         (dateGroup.querySelector('input[name="date"]:enabled') ?? dateGroup).focus();
     }
@@ -265,10 +279,24 @@ async function loadDates({ background = false } = {}) {
     if (submitting || (background && (uncertain || dateRequest))) return;
     dateRequest?.abort();
     dateRequest = undefined;
-    const serviceIds = chosenServices().map(({ id }) => id);
-    if (!background) markDates();
-    if (!serviceIds.length) {
-        showDateHint("Choose your services to see which dates are available.");
+    const services = chosenServices();
+    const serviceIds = services.map(({ id }) => id);
+    const selectedTech = catalog.technicians.find(({ id }) => String(id) === technician.value);
+    // Before the guest picks services, the shortest qualified service can establish
+    // which days have an opening. Only guest-selected services are used for times or requests.
+    if (selectedTech && !serviceIds.length) {
+        const shortest = catalog.services.filter(({ id }) => selectedTech.serviceIds.includes(id))
+            .reduce((best, service) => !best || service.durationMinutes < best.durationMinutes ? service : best, null);
+        if (shortest) serviceIds.push(shortest.id);
+    }
+    const incompatible = technician.selectedOptions[0]?.disabled;
+    if (!background || incompatible || !serviceIds.length) {
+        markDates();
+        void loadSlots();
+    }
+    if (incompatible || !serviceIds.length) {
+        showDateHint(incompatible ? "Choose another technician or change your services to see available dates."
+            : "Choose your services or a technician to see which dates are available.");
         return;
     }
     if (!background) showDateHint("Checking available dates…");
@@ -280,21 +308,26 @@ async function loadDates({ background = false } = {}) {
     try {
         const { dates } = await request(`availability?${params}`, { signal: controller.signal });
         if (controller.signal.aborted || submitting) return;
-        const firstDay = dates[0]?.date;
+        if (!Array.isArray(dates) || !dates.length) throw new Error("Missing availability dates");
+        // A partial response can omit closed days. Only a full window establishes its first day.
+        const firstDay = dates.length === catalog.bookingWindowDays ? dates[0]?.date : undefined;
         const currentFirst = dateGroup.querySelector('input[name="date"]')?.value;
         if (firstDay && currentFirst !== firstDay) {
-            const priorDate = selected("date");
+            const priorDate = dateGroup.querySelector("input:checked")?.value;
             renderDates({ firstDay });
-            if (priorDate && !selected("date")) dateUnavailable();
+            if (priorDate && !dateGroup.querySelector("input:checked")) dateUnavailable();
         }
         markDates(new Map(dates.map(({ date, available }) => [date, available])));
-        showDateHint(dates.some(({ available }) => available)
-            ? "Dates without available times are disabled."
+        const hint = services.length ? "Dates without available times are disabled."
+            : `These dates have openings with ${selectedTech.name}. Choose your services to see exact times.`;
+        showDateHint(dates.some(({ available }) => available === true) ? hint
             : "No dates available for this selection. Try a different technician or service.");
+        void loadSlots({ background });
     } catch {
         if (controller.signal.aborted || submitting) return;
         markDates();
-        showDateHint("We couldn't check all dates. Choose a date to check its times.");
+        void loadSlots();
+        showDateHint("We couldn't check available dates.", true);
     } finally {
         if (dateRequest === controller) dateRequest = undefined;
     }
@@ -353,13 +386,20 @@ function renderSlots(previous) {
     }
 }
 
+function validSlot(slot) {
+    const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    return slot && time.test(slot.start) && (time.test(slot.end) || slot.end === "24:00") && slot.end > slot.start;
+}
+
 async function loadSlots({ background = false } = {}) {
-    if (submitting || (background && (uncertain || slotRequest))) return;
-    slotRequest?.abort();
-    slotRequest = undefined;
+    if (submitting || (background && uncertain)) return;
     const serviceIds = chosenServices().map(({ id }) => id);
     const date = selected("date");
-    if (!serviceIds.length || !date) {
+    const canCheck = serviceIds.length && date && !technician.selectedOptions[0]?.disabled;
+    if (background && slotRequest && canCheck) return;
+    slotRequest?.abort();
+    slotRequest = undefined;
+    if (!canCheck) {
         slots = [];
         showTimesMessage(serviceIds.length ? "Choose a date to see available times." : "Choose your services to find a time.");
         renderSummary();
@@ -377,7 +417,11 @@ async function loadSlots({ background = false } = {}) {
     try {
         const data = await request(`availability?${params}`, { signal: controller.signal });
         if (controller.signal.aborted || submitting) return;
-        if (background && JSON.stringify(slots) === JSON.stringify(data.slots)) return;
+        if ((data.date && data.date !== date) || !Array.isArray(data.slots)
+            || !data.slots.every(validSlot)) {
+            throw new Error("Invalid availability response");
+        }
+        if (background && slots.length && JSON.stringify(slots) === JSON.stringify(data.slots)) return;
         const priorStart = background ? selected("time") : undefined;
         slots = data.slots;
         renderSlots(priorStart);
@@ -387,7 +431,6 @@ async function loadSlots({ background = false } = {}) {
         }
     } catch (error) {
         if (controller.signal.aborted || submitting) return;
-        if (background && error.code !== "service_unavailable") return;
         slots = [];
         if (error.code === "service_unavailable") {
             showTimesMessage("A selected service changed. Reload this page to see the current services.");
@@ -413,7 +456,6 @@ function changeServices(event) {
     uncertain = false;
     renderSelections();
     void loadDates();
-    void loadSlots();
 }
 
 function details() {
@@ -430,6 +472,10 @@ function details() {
 }
 
 function validate(body) {
+    if (technician.selectedOptions[0]?.disabled) {
+        technician.focus();
+        return false;
+    }
     for (const [group, value, target] of [
         ["service", body.serviceIds.length, servicePicker.hidden ? categoryGroup : serviceGroup],
         ["date", body.date, dateGroup],
@@ -504,7 +550,6 @@ async function submitRequest(event) {
         submit.textContent = "Request appointment";
         if (refresh) {
             void loadDates();
-            void loadSlots();
         }
     }
 }
@@ -520,7 +565,7 @@ async function refreshCatalog() {
     const next = await request("catalog");
     if (submitting || uncertain) return false;
     const servicesBefore = chosenServices();
-    const techBefore = technician.value;
+    const techWasEligible = !technician.selectedOptions[0]?.disabled;
     const servicesChanged = JSON.stringify(next.services) !== JSON.stringify(catalog.services);
     const teamChanged = JSON.stringify(next.technicians) !== JSON.stringify(catalog.technicians);
     const hoursChanged = JSON.stringify(next.hours) !== JSON.stringify(catalog.hours);
@@ -541,7 +586,7 @@ async function refreshCatalog() {
 
     const servicesAfter = chosenServices();
     const lostService = servicesBefore.length > servicesAfter.length;
-    const lostTech = techBefore !== technician.value;
+    const lostTech = techWasEligible && technician.selectedOptions[0]?.disabled;
     if (lostService || lostTech) {
         showStatus(lostService ? "A selected service is no longer offered online. Review your services."
             : "The selected technician is no longer available for these services. Choose another technician or check any available tech.", "is-error");
@@ -555,7 +600,6 @@ function refreshAvailability() {
     catalogRequest = refreshCatalog().catch(() => false).then((selectionChanged) => {
         if (submitting || uncertain) return;
         void loadDates({ background: !selectionChanged });
-        if (selectionChanged || selected("date")) void loadSlots({ background: !selectionChanged });
     }).finally(() => { catalogRequest = undefined; });
 }
 
@@ -568,7 +612,6 @@ async function start() {
         renderHours();
         renderDates();
         void loadDates();
-        void loadSlots();
     } catch {
         field("category-hint").textContent = `Online booking is unavailable right now. ${phoneHelp}`;
         return;
@@ -580,7 +623,11 @@ async function start() {
         if (chosenServices().length !== previous.size) changeServices();
     });
     serviceGroup.addEventListener("change", changeServices);
-    technician.addEventListener("change", () => { uncertain = false; void loadDates(); void loadSlots(); });
+    technician.addEventListener("change", () => {
+        uncertain = false;
+        renderTechnicians();
+        void loadDates();
+    });
     dateGroup.addEventListener("change", () => {
         hideError("date");
         if (status.classList.contains("is-error")) showStatus("");
