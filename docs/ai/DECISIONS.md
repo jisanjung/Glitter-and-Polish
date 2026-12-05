@@ -3,6 +3,15 @@
 Record decisions that future agents must not silently undo. Newest first.
 Format: date · decision · why · status (proposed / accepted / superseded).
 
+## 2026-12-04 · Online booking storage
+
+- **Use Salon Studio and Neon for new online requests.** The GPM gateway sends requests
+  to Studio, which checks availability and saves pending appointments and booking
+  references in Neon. Firestore is no longer part of the booking cutover because the
+  rollout has identified no consumer for a second copy. Formspree is the fallback while
+  the rollout flag is off. See [issue #11](https://github.com/jisanjung/Glitter-and-Polish/issues/11).
+  _Accepted._
+
 ## 2026-11-11 · Agent setup
 
 - **Agents never merge.** Every task ends with a PR (CI + live preview) and the board card in
@@ -28,7 +37,7 @@ Format: date · decision · why · status (proposed / accepted / superseded).
 - **Bookings/admin data in Firebase (Firestore + Auth), server-side writes for
   appointments.** Firebase is already in the project; Auth gives a real password lock;
   real-time listeners keep online availability in sync with admin entries. Needs Blaze
-  plan for functions. _Proposed — confirm in task 03._
+  plan for functions. _Superseded by Salon Studio and Neon for online booking._
 - **Don't release the new online slot-picker (03) to production before the admin page (07)
   can enter phone bookings**, or online customers could book times already taken by
   phone. Ship 03 behind a flag or together with 07. _Proposed._

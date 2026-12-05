@@ -21,9 +21,10 @@ recommended sequence. Why this order: see `DECISIONS.md` (2026-11-11).
 
 ## Booking release follow-up
 
-- [#11 — Connect the booking gateway to Salon Studio's Firebase-backed API](https://github.com/jisanjung/Glitter-and-Polish/issues/11).
-  Production cutover is pending the Studio Firebase writer and an isolated Vercel Preview
-  test. See the [Vercel cutover steps](ARCHITECTURE.md#vercel-cutover-to-the-firebase-backed-booking-api).
+- [#11 — Connect the booking gateway to Salon Studio and Neon](https://github.com/jisanjung/Glitter-and-Polish/issues/11).
+  Production cutover is pending salon approval, verification of the production Studio
+  API, and configuration of the Vercel Production variables. See the
+  [Vercel cutover steps](ARCHITECTURE.md#vercel-cutover-to-salon-studio).
 
 ## Suggested follow-ups (not yet requested — ask before adding to the board)
 
