@@ -68,10 +68,10 @@ access (public: create-only on bookings; reads only for authenticated admins).
   protected branch previews. The `.htaccess` file predates this setup.
 - Domain DNS registrar: unknown — needed for task 04 (email) and record here.
 
-## Target architecture for tasks 03, 05, 07 (proposed — confirm in DECISIONS.md)
+## Earlier Firestore proposal for tasks 03, 05, and 07
 
-The booking redesign, confirmation email and admin page share one data model, so build
-it once, in task 03, and reuse it:
+This proposal predates the Salon Studio integration described below. It grouped booking,
+confirmation email, and staff administration around a shared Firestore data model.
 
 ```
 Firestore
@@ -108,24 +108,24 @@ same-origin server endpoint.
 - Set `VITE_SALON_STUDIO_BOOKING=1` before building and in the function runtime to enable
   the integration. Set it only for the integration branch in the Vercel Preview
   environment for hosted testing. Leave it off in Production to keep the existing
-  Formspree and Firestore booking flow during the preview review.
+  Formspree booking flow until cutover is approved.
 - At runtime, set `SALON_STUDIO_BOOKING_URL` to the HTTPS origin of a matching isolated
   Salon Studio environment. Store its matching `SALON_STUDIO_BOOKING_TOKEN` as a server
   secret. The browser calls the site's own `/api/salon-booking/` routes.
-- Use the Salon Studio pending request list to follow up. The integrated path writes
-  requests once to Salon Studio and returns a reference. Agree on who monitors that
-  queue and how staff receive and confirm requests before switching from the Formspree inbox.
+- The Salon Studio API reads availability from Neon PostgreSQL. On acceptance it saves
+  a pending appointment and booking receipt in one Neon transaction, then returns the
+  reference to the website. The integration stores booking records in Neon only.
+- Before switching from the Formspree inbox, assign someone to monitor the Salon Studio
+  pending request queue and follow up with customers to confirm their appointments.
 - Configure the salon hours, active staff, shifts, service eligibility and durations in that
   Salon Studio instance. Review an explicit mapping of this branch's 41 booking choices
   across Manicure, Pedicure, Waxing and Kids (including add-ons) to stable Salon Studio
   service IDs. Preserve categories and the approved rules about which base services
   can be booked with each add-on before enabling this for customers. The preview's
   flat list is for testing with fictional services.
-- Test the whole preview against a fictional database. Keep the staff app private. Before
-  live intake, configure a route-specific rate limit at the public site's edge for request
-  creation and availability lookups and monitor failed requests. Keep both deployments'
-  secrets preview-scoped while testing. Connect Production only after the staff workflow,
-  catalog, and booking rules are verified on its own environment.
+- Keep the staff app private and use fictional records and preview-scoped secrets for
+  hosted testing. Before live intake, configure a route-specific rate limit at the public
+  site's edge for request creation and availability lookups and monitor failed requests.
 
 A customer may select a technician who performs every selected service or let Salon Studio
 assign any eligible staff member with a free slot. Times use the salon time zone. Shift edits,
@@ -137,3 +137,38 @@ date request still provides available times and works if the date strip check fa
 competing request can win after a time is shown, so the server rechecks it on submission.
 The browser keeps the same request reference key for an unchanged retry after a network
 failure. Staff handle group bookings by phone.
+
+### Vercel cutover to Salon Studio
+
+1. Review the existing protected end-to-end demo with the salon. If the salon accepts its
+   coverage, proceed to the production preflight and controlled smoke test. If a new
+   preview is needed, scope the three settings below to the review branch in the
+   `glitter-and-polish` Vercel project's **Preview** environment. Use an isolated Studio
+   API origin and token. With fictional data, check catalog and availability, submit a
+   free slot and verify one pending appointment in Studio. Confirm an unchanged retry
+   returns the same reference and a competing request for a slot with no remaining
+   capacity is rejected.
+2. After merging, keep the production flag off until the salon approves its catalog,
+   schedules, and ownership of the pending queue. With the production Studio token,
+   verify the live Studio API returns the approved catalog and availability from the
+   production database. Check that staff can sign in and open the pending request queue.
+3. After approval, have a production maintainer set these values in **Settings →
+   Environment Variables → Production** in the `glitter-and-polish` Vercel project.
+
+   | Variable | Value |
+   | --- | --- |
+   | `VITE_SALON_STUDIO_BOOKING` | `1` enables the integrated form at build time and its API routes at runtime. |
+   | `SALON_STUDIO_BOOKING_URL` | The verified HTTPS origin of the production Studio API. The gateway adds the `/api/booking/` paths. |
+   | `SALON_STUDIO_BOOKING_TOKEN` | The same booking token configured on the production Studio API, stored as a sensitive server-only value. |
+
+4. Deploy the approved `master` revision to Production after saving the variables.
+   Check that `book.html` shows the approved service menu and that the catalog and
+   availability routes respond. With staff expecting the test, submit one clearly
+   labeled fictional booking for a named technician at an approved test time. Verify the
+   reference on the website, exactly one matching pending request in Studio, and that the
+   technician's time is unavailable. Cancel the test request in Studio and verify the
+   time is available for that technician again.
+5. If the rollout needs to be reversed, remove `VITE_SALON_STUDIO_BOOKING` from Production
+   or set it to `0`, then redeploy `master` and verify that `book.html` uses Formspree
+   again. Reconcile the requests accepted by Studio during the cutover alongside any
+   requests received through Formspree so staff can follow up once per request.
