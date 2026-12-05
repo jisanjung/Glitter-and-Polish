@@ -22,9 +22,11 @@ recommended sequence. Why this order: see `DECISIONS.md` (2026-11-11).
 ## Booking release follow-up
 
 - [#11 — Connect the booking gateway to Salon Studio and Neon](https://github.com/jisanjung/Glitter-and-Polish/issues/11).
-  Production cutover is pending salon approval, verification of the production Studio
-  API, and configuration of the Vercel Production variables. See the
-  [Vercel cutover steps](ARCHITECTURE.md#vercel-cutover-to-salon-studio).
+  Done. Production reads the approved Salon Studio catalog through the booking gateway.
+  See the [Vercel cutover steps](ARCHITECTURE.md#vercel-cutover-to-salon-studio).
+- [#13 — Restore service categories on the booking page](https://github.com/jisanjung/Glitter-and-Polish/issues/13).
+  Code Review. The booking page groups the live Studio services into Manicure, Pedicure,
+  Waxing, and Kids.
 
 ## Suggested follow-ups (not yet requested — ask before adding to the board)
 

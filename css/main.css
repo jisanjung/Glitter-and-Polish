@@ -826,6 +826,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .optional { font-weight: 400; color: var(--muted); }
 
 .service-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.service-options[hidden] { display: none; }
 .service-option { position: relative; cursor: pointer; }
 .service-option input {
     position: absolute;

@@ -118,11 +118,9 @@ same-origin server endpoint.
 - Before switching from the Formspree inbox, assign someone to monitor the Salon Studio
   pending request queue and follow up with customers to confirm their appointments.
 - Configure the salon hours, active staff, shifts, service eligibility and durations in that
-  Salon Studio instance. Review an explicit mapping of this branch's 41 booking choices
-  across Manicure, Pedicure, Waxing and Kids (including add-ons) to stable Salon Studio
-  service IDs. Preserve categories and the approved rules about which base services
-  can be booked with each add-on before enabling this for customers. The preview's
-  flat list is for testing with fictional services.
+  Salon Studio instance. The booking page groups Studio's approved catalog into Manicure,
+  Pedicure, Waxing and Kids, with separate add-on sections. Unrecognized services appear
+  under Other services. Availability and booking requests use the Studio service IDs.
 - Keep the staff app private and use fictional records and preview-scoped secrets for
   hosted testing. Before live intake, configure a route-specific rate limit at the public
   site's edge for request creation and availability lookups and monitor failed requests.

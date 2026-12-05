@@ -1,4 +1,4 @@
-import { formatDuration } from "./services.js";
+import { formatDuration, groupBookingServices } from "./services.js";
 import { formatTimeTo12Hour } from "./utils.js";
 
 const endpoint = "/api/salon-booking";
@@ -6,6 +6,8 @@ const phoneHelp = "Please call (484) 329-7989 for help.";
 const form = document.querySelector("#bookingForm");
 const submit = form.querySelector("button[type=submit]");
 const status = form.querySelector(".form-status");
+const categoryGroup = document.querySelector("#category-group");
+const servicePicker = document.querySelector("#service-picker");
 const serviceGroup = document.querySelector("#service-group");
 const selectedBox = document.querySelector("#selected-services");
 const selectedList = document.querySelector("#selected-list");
@@ -30,10 +32,9 @@ let submitting = false;
 let uncertain = false;
 
 form.removeAttribute("action");
-form.querySelector("#category-group").remove();
-form.querySelector("#category-hint").textContent = "Loading services…";
-form.querySelector(".service-picker-intro").hidden = true;
-form.querySelector("#service-picker").hidden = false;
+categoryGroup.hidden = true;
+submit.disabled = true;
+field("category-hint").textContent = "Loading services…";
 field("name").maxLength = 120;
 field("email").maxLength = 254;
 phone.maxLength = 32;
@@ -90,21 +91,51 @@ function hideError(group) {
     field(`${group}-error`).style.display = "";
 }
 
-function renderServices(previous = new Set()) {
-    field("category-hint").textContent = catalog.services.length
-        ? "Pick one or more services for one guest. Please call for group bookings."
-        : `No services are available to book online right now. ${phoneHelp}`;
-    submit.disabled = !catalog.services.length;
+const otherLabel = textElement("span", "");
+otherLabel.append(textElement("strong", "Other services"));
+categoryGroup.append(option("service-option", "checkbox", "category", "other", otherLabel));
+
+function serviceGrid(services, previous, addon = false) {
     const grid = document.createElement("div");
     grid.className = "chip-grid";
-    for (const service of catalog.services) {
+    for (const service of services) {
         const label = textElement("span", service.name);
-        label.append(textElement("small", formatDuration(service.durationMinutes)));
+        label.append(textElement("small", `${addon ? "+" : ""}${formatDuration(service.durationMinutes)}`));
         const chip = option("service-chip", "checkbox", "item", service.id, label);
         chip.firstElementChild.checked = previous.has(service.id);
         grid.append(chip);
     }
-    serviceGroup.replaceChildren(grid);
+    return grid;
+}
+
+function renderServices(previous = new Set(), { restoreCategories = false } = {}) {
+    const hasServices = catalog.services.length > 0;
+    field("category-hint").textContent = hasServices
+        ? "Pick one or more categories to see services for one guest. Please call for group bookings."
+        : `No services are available to book online right now. ${phoneHelp}`;
+    categoryGroup.hidden = !hasServices;
+    submit.disabled = !hasServices;
+
+    const groups = groupBookingServices(catalog.services);
+    const panels = [];
+    for (const input of categoryGroup.querySelectorAll('input[name="category"]')) {
+        const { name, services, addons } = groups.get(input.value);
+        const available = services.length > 0 || addons.length > 0;
+        input.closest("label").hidden = !available;
+        input.disabled = !available;
+        if (!available) input.checked = false;
+        if (restoreCategories && [...services, ...addons].some(({ id }) => previous.has(id))) input.checked = true;
+        if (!input.checked) continue;
+
+        const panel = document.createElement("div");
+        panel.className = "service-panel";
+        panel.append(textElement("p", name, "service-panel-name"));
+        if (services.length) panel.append(serviceGrid(services, previous));
+        if (addons.length) panel.append(textElement("p", "Add-ons", "service-addon-head"), serviceGrid(addons, previous, true));
+        panels.push(panel);
+    }
+    serviceGroup.replaceChildren(...panels);
+    servicePicker.hidden = panels.length === 0;
 }
 
 function renderSelections() {
@@ -400,7 +431,7 @@ function details() {
 
 function validate(body) {
     for (const [group, value, target] of [
-        ["service", body.serviceIds.length, serviceGroup],
+        ["service", body.serviceIds.length, servicePicker.hidden ? categoryGroup : serviceGroup],
         ["date", body.date, dateGroup],
         ["time", body.start, timeGroup],
     ]) {
@@ -444,6 +475,7 @@ async function submitRequest(event) {
         form.reset();
         requestIdentity = undefined;
         uncertain = false;
+        renderServices();
         renderSelections();
         renderDates({ clear: true });
         refresh = true;
@@ -477,7 +509,7 @@ async function submitRequest(event) {
     }
 }
 
-for (const region of [serviceGroup, dateGroup, timeGroup]) region.tabIndex = -1;
+for (const region of [categoryGroup, serviceGroup, dateGroup, timeGroup]) region.tabIndex = -1;
 form.addEventListener("submit", submitRequest);
 phone.addEventListener("input", () => {
     phone.removeAttribute("aria-invalid");
@@ -496,12 +528,14 @@ async function refreshCatalog() {
     if (hoursChanged) renderHours();
 
     if (servicesChanged) {
-        const focused = serviceGroup.contains(document.activeElement) ? document.activeElement.value : undefined;
-        renderServices(new Set(servicesBefore.map(({ id }) => id)));
+        const active = document.activeElement;
+        const focused = serviceGroup.contains(active) ? active.value : undefined;
+        renderServices(new Set(servicesBefore.map(({ id }) => id)), { restoreCategories: true });
         renderSelections();
-        if (focused) {
+        if (focused || (categoryGroup.contains(active) && active.disabled)) {
             const input = [...serviceGroup.querySelectorAll('input[name="item"]')].find(({ value }) => value === focused);
-            (input ?? serviceGroup).focus({ preventScroll: true });
+            const fallback = categoryGroup.querySelector('input:checked:enabled') ?? categoryGroup.querySelector('input:enabled');
+            (input ?? fallback)?.focus({ preventScroll: true });
         }
     } else if (teamChanged) renderTechnicians();
 
@@ -540,6 +574,11 @@ async function start() {
         return;
     }
 
+    categoryGroup.addEventListener("change", () => {
+        const previous = new Set(chosenServices().map(({ id }) => id));
+        renderServices(previous);
+        if (chosenServices().length !== previous.size) changeServices();
+    });
     serviceGroup.addEventListener("change", changeServices);
     technician.addEventListener("change", () => { uncertain = false; void loadDates(); void loadSlots(); });
     dateGroup.addEventListener("change", () => {

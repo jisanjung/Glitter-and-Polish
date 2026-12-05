@@ -75,6 +75,29 @@ export const CATEGORIES = [
     },
 ];
 
+export function groupBookingServices(services) {
+    const groups = new Map([...CATEGORIES, { id: "other", name: "Other services" }].map(({ id, name }) => [
+        id, { id, name, services: [], addons: [] },
+    ]));
+
+    for (const service of services) {
+        // Studio's public catalog provides service names and IDs without categories.
+        const name = service.name.trim().toLowerCase();
+        let category = "other";
+        if (/^kids?\b/.test(name)) category = "kids";
+        else if (/^waxing\b/.test(name)) category = "waxing";
+        else if (/\bpedicure\b/.test(name)) category = "pedicure";
+        else if (/\bmanicure\b/.test(name) || /^(?:dip powder|gel (?:polish change|full set|french)|reg\. french|structured gel|nail art|fix$)/.test(name)) {
+            category = "manicure";
+        }
+
+        const addon = /\badd[ -]?on\b/.test(name) || name.startsWith("reg. french");
+        groups.get(category)[addon ? "addons" : "services"].push(service);
+    }
+
+    return groups;
+}
+
 // Technicians. `days` are the weekdays they work (0 = Sunday); `hours`
 // optionally narrows the salon's hours as [start, end] in 24h decimal hours.
 // "Any available tech" has neither, so it follows the salon's hours.
