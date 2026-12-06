@@ -130,8 +130,10 @@ assign any eligible staff member with a free slot. Times use the salon time zone
 closures and existing appointments are reflected at the next availability refresh. The booking
 page uses the Salon Studio catalog for the public roster and sidebar hours. It refreshes the
 catalog and availability when the tab regains focus and periodically while visible. Selecting
-services or a technician checks the date strip with `availability?view=dates`; the individual
-date request still provides available times and works if the date strip check fails. A
+a technician before choosing services checks which dates can fit that technician’s shortest
+published service. Choosing services checks the date strip for their combined duration.
+Only dates confirmed by Studio can be selected. If the check fails, the customer can retry.
+Choosing a date with services selected loads the available start times for that selection. A
 competing request can win after a time is shown, so the server rechecks it on submission.
 The browser keeps the same request reference key for an unchanged retry after a network
 failure. Staff handle group bookings by phone.

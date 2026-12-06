@@ -6,7 +6,7 @@ Nail Salon located in Paoli, Pennsylvania — https://glitterpolishnails.com
 ```bash
 npm ci
 npm run dev       # http://localhost:5173
-npm run check     # link/asset/id checks (no dependencies)
+npm run check     # site checks and booking tests (requires Chrome or CHROME_BIN pointing to Chromium)
 npm run build     # -> dist/
 npm run preview   # test the production build
 ```

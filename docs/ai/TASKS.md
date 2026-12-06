@@ -25,8 +25,10 @@ recommended sequence. Why this order: see `DECISIONS.md` (2026-11-11).
   Done. Production reads the approved Salon Studio catalog through the booking gateway.
   See the [Vercel cutover steps](ARCHITECTURE.md#vercel-cutover-to-salon-studio).
 - [#13 — Restore service categories on the booking page](https://github.com/jisanjung/Glitter-and-Polish/issues/13).
-  Code Review. The booking page groups the live Studio services into Manicure, Pedicure,
+  Done. The booking page groups the live Studio services into Manicure, Pedicure,
   Waxing, and Kids.
+- [#15 — Match the booking calendar to the selected technician’s Studio availability](https://github.com/jisanjung/Glitter-and-Polish/issues/15).
+  Code Review. GPM checks the technician’s available dates even before a service is selected.
 
 ## Suggested follow-ups (not yet requested — ask before adding to the board)
 

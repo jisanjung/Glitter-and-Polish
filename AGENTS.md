@@ -46,7 +46,7 @@ npm ci              # install (Vite only)
 npm run dev         # local dev server (http://localhost:5173)
 npm run build       # production build -> dist/
 npm run preview     # serve dist/ to test the production build
-npm run check       # zero-dependency checks: local links/assets, HTML ids, JSON
+npm run check       # site checks and booking tests; set CHROME_BIN if Chrome is installed elsewhere
 ```
 
 ## 4. Non-negotiable rules
